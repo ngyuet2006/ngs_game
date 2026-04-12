@@ -193,13 +193,30 @@ document.getElementById('avImg').src='data:image/png;base64,/9j/4AAQSkZJRgABAQAA
 
 // ── AUDIO ──
 let audioCtx=null;
-function getAC(){
+let audioUnlocked=false;
+
+async function getAC(){
   if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended') await audioCtx.resume();
   return audioCtx;
 }
-function playClick(){
+
+// Unlock audio on first touch/click (iOS Safari / Android requirement)
+async function unlockAudio(){
+  const ac=await getAC();
+  if(audioUnlocked) return;
+  audioUnlocked=true;
+  // Play a silent buffer to fully unlock hardware audio path
+  const buf=ac.createBuffer(1,1,22050);
+  const src=ac.createBufferSource();
+  src.buffer=buf;src.connect(ac.destination);src.start(0);
+}
+document.addEventListener('touchstart',unlockAudio,{once:true,passive:true});
+document.addEventListener('click',unlockAudio,{once:true});
+
+async function playClick(){
   try{
-    const ac=getAC(),t=ac.currentTime;
+    const ac=await getAC(),t=ac.currentTime;
     const o=ac.createOscillator(),g=ac.createGain();
     o.type='sine';o.frequency.setValueAtTime(700,t);
     o.frequency.exponentialRampToValueAtTime(350,t+.07);
@@ -207,9 +224,9 @@ function playClick(){
     o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.1);
   }catch(e){}
 }
-function playChime(){
+async function playChime(){
   try{
-    const ac=getAC();
+    const ac=await getAC();
     [523.25,659.25,783.99,1046.5].forEach((f,i)=>{
       const t=ac.currentTime+i*.13;
       const o=ac.createOscillator(),g=ac.createGain();
@@ -221,9 +238,9 @@ function playChime(){
     });
   }catch(e){}
 }
-function playBang(delay){
+async function playBang(delay){
   try{
-    const ac=getAC(),t=ac.currentTime+(delay||0);
+    const ac=await getAC(),t=ac.currentTime+(delay||0);
     const sz=Math.floor(ac.sampleRate*.18);
     const buf=ac.createBuffer(1,sz,ac.sampleRate);
     const d=buf.getChannelData(0);
